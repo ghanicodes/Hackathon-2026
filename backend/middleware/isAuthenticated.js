@@ -1,0 +1,140 @@
+import jwt from "jsonwebtoken";
+import User from "../model/User.js";
+
+// export const isAuthenticated = async (req, res, next) => {
+//     try {
+//         const authHeader = req.headers.authorization;
+
+//         if (!authHeader || !authHeader.startsWith("Bearer ")) {
+//             return res.status(401).json({
+//             success: false,
+//             message: "Access token is missing or invalid"
+//         });
+//         }
+
+//         const token = authHeader.split(" ")[1]  
+        
+//         jwt.verify(token, process.env.SECRET_KEY, async (error, decoded) => {
+//             if (error) {
+//                 if (error.name === "TokenExpiredError") {
+//                     return res.status(400).json({
+//                     success: false,
+//                     message: "Access Token is Expired, use refresh token to generate again"
+//                 }) 
+//                 }
+//                 return res.status(400).json({
+//                   success: false,
+//                   message: "Access token is missing or invalid"
+//               }) 
+//             }
+
+//             const {id} = decoded;
+            
+//             const user = await User.findById(id);
+//             console.log(user);
+            
+//             if (!user) {
+//             return res.status(400).json({
+//             success: false,
+//             message: "User not found"
+//         }); 
+//         }
+        
+//         req.userId = user._id
+//         next()
+        
+//     })
+
+//     } catch (error) {
+//         return res.status(500).json({
+//             success: false,
+//             message: error.message
+//         }) 
+//     }
+// }
+
+
+
+
+
+
+
+export const isAuthenticated = async (req, res, next) => {
+  try {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith("Bearer ")) {
+      return res.status(401).json({
+        success: false,
+        message: "Access token is missing or invalid",
+      });
+    }
+
+    const token = authHeader.split(" ")[1];
+
+    let decoded;
+
+    try {
+      decoded = jwt.verify(token, process.env.SECRET_KEY);
+    } catch (error) {
+      if (error.name === "TokenExpiredError") {
+        return res.status(401).json({
+          success: false,
+          message: "Access token expired",
+        });
+      }
+
+      return res.status(401).json({
+        success: false,
+        message: "Invalid access token",
+      });
+    }
+
+    const user = await User.findById(decoded.id);
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({
+        success: false,
+        message: "User account is deactivated",
+      });
+    }
+
+    req.userId = user._id;
+    req.user = user;
+    next();
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+// Role-based authorization middleware
+export const authorize = (allowedRoles = []) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({
+        success: false,
+        message: "Authentication required",
+      });
+    }
+
+    if (!allowedRoles.includes(req.user.role)) {
+      return res.status(403).json({
+        success: false,
+        message: `Access denied. Required role(s): ${allowedRoles.join(", ")}`,
+      });
+    }
+
+    next();
+  };
+};
